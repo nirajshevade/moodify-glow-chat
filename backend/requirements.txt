@@ -1,0 +1,29 @@
+# Moodify-Glow-Chat Backend Requirements
+
+# Web Framework
+Flask==3.0.0
+Flask-CORS==4.0.0
+
+# NLP and Text Analysis
+textblob==0.17.1
+nltk==3.8.1
+
+# Data Processing (NumPy not strictly required for our use case)
+# NumPy is optional - textblob and nltk have their own array handling
+
+# HTTP and API
+requests==2.31.0
+
+# Environment Management
+python-dotenv==1.0.0
+
+# Logging
+colorlog==6.8.0
+
+# Google Gemini API
+google-generativeai==0.3.0
+
+# Optional: Advanced NLP (uncomment if needed)
+# numpy>=2.0.0
+# transformers==4.35.0
+# torch==2.1.0
