@@ -32,12 +32,135 @@ class GeminiChatbot:
         # Configure Gemini API
         genai.configure(api_key=self.api_key)
         
-        # Initialize model - using gemini-2.0-flash which is the latest model
-        self.model = genai.GenerativeModel('gemini-2.0-flash')
+        # Initialize model - using gemini-1.5-flash for better free tier quota
+        self.model = genai.GenerativeModel('gemini-1.5-flash')
         self.conversation_history = []
         
         logger.info("Gemini chatbot initialized successfully")
     
+    def generate_response_with_emotion(
+        self,
+        user_message: str,
+        conversation_history: Optional[List[Dict]] = None
+    ) -> Dict:
+        """
+        Generate response AND detect emotion using Gemini in one call
+        
+        Args:
+            user_message: User's input message
+            conversation_history: Previous messages for context
+        
+        Returns:
+            Dict with keys: response, emotion, intensity, explanation
+        """
+        try:
+            # Build conversation context
+            context = self._build_context(conversation_history)
+            
+            # Create comprehensive prompt that asks Gemini to analyze emotion AND respond
+            full_prompt = f"""You are Moodify, an empathetic AI companion that understands emotions deeply.
+
+{context}
+
+User's new message: "{user_message}"
+
+Your task:
+1. Analyze the emotional state of the user from their message
+2. Provide an empathetic, supportive response that matches their emotion
+3. Return your analysis in this EXACT JSON format (no extra text):
+
+{{
+  "emotion": "one of: happy, sad, angry, anxious, excited, neutral",
+  "intensity": a number between 0.0 and 1.0,
+  "explanation": "brief explanation of why you detected this emotion",
+  "response": "your empathetic response to the user"
+}}
+
+Be genuine, warm, and adaptive to their emotional needs. Use appropriate emojis in your response."""
+
+            # Generate response from Gemini
+            response = self.model.generate_content(full_prompt)
+            
+            if response and response.text:
+                import json
+                import re
+                
+                # Extract JSON from response (handle markdown code blocks)
+                text = response.text.strip()
+                
+                # Remove markdown code blocks if present
+                json_match = re.search(r'```(?:json)?\s*(\{.*?\})\s*```', text, re.DOTALL)
+                if json_match:
+                    json_text = json_match.group(1)
+                else:
+                    # Try to find JSON object directly
+                    json_match = re.search(r'\{.*\}', text, re.DOTALL)
+                    json_text = json_match.group(0) if json_match else text
+                
+                try:
+                    result = json.loads(json_text)
+                    
+                    # Validate and return
+                    return {
+                        'emotion': result.get('emotion', 'neutral'),
+                        'intensity': float(result.get('intensity', 0.5)),
+                        'explanation': result.get('explanation', ''),
+                        'response': result.get('response', user_message)
+                    }
+                except json.JSONDecodeError as e:
+                    logger.warning(f"Could not parse Gemini JSON response: {e}")
+                    # Fallback: use the entire response as the message
+                    return self._create_fallback_with_basic_emotion(user_message, text)
+            
+            logger.warning("Empty response from Gemini")
+            return self._create_fallback_with_basic_emotion(user_message)
+            
+        except Exception as e:
+            logger.error(f"Error generating response with Gemini: {str(e)}")
+            return self._create_fallback_with_basic_emotion(user_message)
+    
+    def _create_fallback_with_basic_emotion(
+        self, 
+        user_message: str, 
+        gemini_response: Optional[str] = None
+    ) -> Dict:
+        """Create fallback response with basic emotion detection"""
+        # Simple keyword-based emotion detection
+        message_lower = user_message.lower()
+        
+        emotion = 'neutral'
+        intensity = 0.5
+        
+        # Happy keywords
+        if any(word in message_lower for word in ['happy', 'great', 'awesome', 'wonderful', 'excited', 'love', 'amazing', '😊', '😄', '🎉']):
+            emotion = 'excited' if any(w in message_lower for w in ['excited', 'amazing', 'awesome']) else 'happy'
+            intensity = 0.7
+        # Sad keywords  
+        elif any(word in message_lower for word in ['sad', 'depressed', 'unhappy', 'down', 'crying', 'hurt', 'lonely', '😢', '😭', '💔']):
+            emotion = 'sad'
+            intensity = 0.7
+        # Angry keywords
+        elif any(word in message_lower for word in ['angry', 'mad', 'furious', 'hate', 'annoyed', 'frustrated', '😠', '😡', '💢']):
+            emotion = 'angry'
+            intensity = 0.7
+        # Anxious keywords
+        elif any(word in message_lower for word in ['worried', 'anxious', 'nervous', 'scared', 'fear', 'stress', 'panic']):
+            emotion = 'anxious'
+            intensity = 0.6
+        
+        # Use Gemini response if available, otherwise use template
+        if gemini_response:
+            response_text = gemini_response
+        else:
+            response_text = self._get_fallback_response(emotion, intensity)
+        
+        return {
+            'emotion': emotion,
+            'intensity': intensity,
+            'explanation': 'Fallback emotion detection',
+            'response': response_text
+        }
+
     def generate_response(
         self,
         user_message: str,
@@ -46,7 +169,7 @@ class GeminiChatbot:
         conversation_history: Optional[List[Dict]] = None
     ) -> str:
         """
-        Generate response using Gemini API
+        Generate response using Gemini API (legacy method for backward compatibility)
         
         Args:
             user_message: User's input message
@@ -142,8 +265,7 @@ class GeminiChatbot:
 
 class HybridChatbot:
     """
-    Hybrid chatbot that uses Gemini for complex responses
-    and fallback templates for quick responses
+    Hybrid chatbot that uses Gemini for both emotion detection and response generation
     """
     
     def __init__(self, use_gemini: bool = True):
@@ -203,43 +325,68 @@ class HybridChatbot:
             ]
         }
     
-    def generate_response(
+    def generate_response_with_emotion(
         self,
         user_message: str,
-        detected_emotion: str,
-        emotion_intensity: float,
-        conversation_history: Optional[List[Dict]] = None,
-        use_ai: bool = True
-    ) -> str:
+        conversation_history: Optional[List[Dict]] = None
+    ) -> Dict:
         """
-        Generate response - tries Gemini first, falls back to templates
+        Generate response with emotion detection - uses Gemini for both tasks
         
         Args:
             user_message: User's message
-            detected_emotion: Detected emotion
-            emotion_intensity: Emotion intensity
             conversation_history: Previous messages
-            use_ai: Whether to try using Gemini
         
         Returns:
-            Generated response
+            Dict with emotion, intensity, response
         """
-        # Try Gemini if available and enabled
-        if use_ai and self.use_gemini and self.gemini_chatbot:
+        # Try Gemini if available
+        if self.use_gemini and self.gemini_chatbot:
             try:
-                return self.gemini_chatbot.generate_response(
+                return self.gemini_chatbot.generate_response_with_emotion(
                     user_message,
-                    detected_emotion,
-                    emotion_intensity,
                     conversation_history
                 )
             except Exception as e:
                 logger.warning(f"Gemini generation failed, using fallback: {str(e)}")
         
-        # Fall back to templates
+        # Fallback to basic detection + templates
+        return self._generate_fallback_response(user_message)
+    
+    def _generate_fallback_response(self, user_message: str) -> Dict:
+        """Generate fallback response with basic emotion detection"""
         import random
-        templates = self.response_templates.get(detected_emotion, self.response_templates['neutral'])
-        return random.choice(templates)
+        
+        message_lower = user_message.lower()
+        emotion = 'neutral'
+        intensity = 0.5
+        
+        # Basic keyword matching
+        if any(word in message_lower for word in ['happy', 'great', 'awesome', 'wonderful', 'love', '😊', '😄']):
+            emotion = 'happy'
+            intensity = 0.7
+        elif any(word in message_lower for word in ['excited', 'amazing', 'omg', 'wow', '🎉', '🚀']):
+            emotion = 'excited'
+            intensity = 0.8
+        elif any(word in message_lower for word in ['sad', 'depressed', 'down', 'crying', '😢', '😭']):
+            emotion = 'sad'
+            intensity = 0.7
+        elif any(word in message_lower for word in ['angry', 'mad', 'furious', 'hate', '😠', '😡']):
+            emotion = 'angry'
+            intensity = 0.7
+        elif any(word in message_lower for word in ['worried', 'anxious', 'nervous', 'scared']):
+            emotion = 'anxious'
+            intensity = 0.6
+        
+        templates = self.response_templates.get(emotion, self.response_templates['neutral'])
+        response_text = random.choice(templates)
+        
+        return {
+            'emotion': emotion,
+            'intensity': intensity,
+            'explanation': 'Basic keyword detection (Gemini unavailable)',
+            'response': response_text
+        }
     
     def test_gemini(self) -> bool:
         """Test if Gemini is available and working"""

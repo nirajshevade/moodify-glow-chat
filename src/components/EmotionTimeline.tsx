@@ -26,16 +26,16 @@ export const EmotionTimeline = ({ messages }: EmotionTimelineProps) => {
     }));
 
   return (
-    <div className="rounded-3xl backdrop-blur-xl bg-white/5 border border-white/10 p-6 shadow-[0_8px_32px_rgba(0,0,0,0.3)]">
+    <div className="h-full rounded-3xl backdrop-blur-xl bg-white/5 border border-white/10 p-6 shadow-[0_8px_32px_rgba(0,0,0,0.3)] flex flex-col">
       <h3 className="text-sm font-medium text-muted-foreground mb-4">Emotion Timeline</h3>
 
-      <div className="space-y-3">
+      <div className="flex-1 overflow-y-auto space-y-3 pr-2">
         {emotionData.map((data, index) => (
           <div key={index} className="flex items-center gap-3 animate-fade-in">
             <div
-              className={`w-3 h-3 rounded-full ${getEmotionColor(data.emotion)} shadow-lg animate-pulse-glow`}
+              className={`w-3 h-3 rounded-full ${getEmotionColor(data.emotion)} shadow-lg animate-pulse-glow flex-shrink-0`}
             />
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground capitalize">{data.emotion}</p>
               <p className="text-xs text-muted-foreground">
                 {data.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}

@@ -20,6 +20,7 @@ export interface EmotionResult {
 
 export interface ChatResponse extends EmotionResult {
   response: string;
+  explanation?: string;
   timestamp: string;
 }
 
